@@ -26,6 +26,7 @@
 const assert = require('assert');
 const http = require('http');
 const https = require('https');
+const net = require('net');
 const path = require('path');
 const runSync = require('./helpers').runSync;
 const exec = require('child_process').exec;
@@ -64,6 +65,34 @@ describe('apex2www', function() {
             assert(stderr == '');
             done();
           });
+        });
+      }, 100);
+    });
+  });
+
+  it('responds with 400 when the Host header is missing', function(done) {
+    const execPromise = util.promisify(exec);
+    portfinder.getPort(function(err, port) {
+      const p = execPromise(`node ${js} --port=${port} --halt=foo`);
+      setTimeout(function() {
+        const socket = net.connect(port, 'localhost', function() {
+          socket.write('GET / HTTP/1.0\r\n\r\n');
+        });
+        let data = '';
+        socket.on('data', function(chunk) {
+          data += chunk;
+        });
+        socket.on('end', function() {
+          assert(data.includes('400'));
+          assert(data.includes('Host header is missing'));
+          const url = 'http://localhost:' + port + '/';
+          http.get(url, {headers: {'X-Apex2www-Halt': 'foo'}},
+            async function(response) {
+              const {stdout, stderr} = await p;
+              assert(stdout.includes('End of session'));
+              assert(stderr == '');
+              done();
+            });
         });
       }, 100);
     });
