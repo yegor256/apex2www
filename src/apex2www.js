@@ -41,6 +41,10 @@ try {
 const opts = program.opts();
 const port = opts.port;
 servlet = function(request, response) {
+  if (!request.headers['host']) {
+    oops(response, 'Host header is missing');
+    return;
+  }
   const u = url.parse(request.url);
   u.hostname = request.headers['host'].replace(/:[0-9]+$/, '');
   u.protocol = opts.https ? 'https' : 'http';
