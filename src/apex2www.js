@@ -10,6 +10,7 @@ const http = require('http');
 const https = require('https');
 const url = require('url');
 const fs = require('fs');
+const path = require('path');
 const tls = require('tls');
 
 program
@@ -89,15 +90,17 @@ servlet = function(request, response) {
 
 if (opts.https) {
   process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = 0;
-  const sniDefaultKey = fs.readFileSync('ssl/key.pem');
-  const sniDefaultCert = fs.readFileSync('ssl/cert.pem');
+  const keyFile = path.join(__dirname, '..', 'ssl', 'key.pem');
+  const certFile = path.join(__dirname, '..', 'ssl', 'cert.pem');
+  const sniDefaultKey = fs.readFileSync(keyFile);
+  const sniDefaultCert = fs.readFileSync(certFile);
   const sniCallback = (serverName, callback) => {
     let cert = null;
     let key = null;
 
     if (serverName !== 'localhost') {
-      cert = fs.readFileSync(path.join('ssl/cert.pem'));
-      key = fs.readFileSync(path.join('ssl/key.pem'));
+      cert = fs.readFileSync(certFile);
+      key = fs.readFileSync(keyFile);
     } else {
       cert = sniDefaultCert;
       key = sniDefaultKey;
