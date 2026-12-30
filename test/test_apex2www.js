@@ -27,6 +27,9 @@ const assert = require('assert');
 const http = require('http');
 const https = require('https');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const spawn = require('child_process').spawn;
 const runSync = require('./helpers').runSync;
 const exec = require('child_process').exec;
 const version = require('../src/version');
@@ -68,6 +71,62 @@ describe('apex2www', function() {
       }, 100);
     });
   });
+
+  it('serves a non-localhost SNI name from another working directory', async function() {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'apex2www-'));
+    let child;
+    try {
+      const port = await new Promise((resolve, reject) => {
+        portfinder.getPort((err, value) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve(value);
+          }
+        });
+      });
+      child = spawn(process.execPath, [js, '--https', '--port=' + port], {cwd});
+      await new Promise((resolve, reject) => {
+        let output = '';
+        child.stdout.on('data', (chunk) => {
+          output += chunk;
+          if (output.includes('HTTPS server started')) {
+            resolve();
+          }
+        });
+        child.once('error', reject);
+        child.once('exit', (code) => reject(new Error('Server exited: ' + code)));
+      });
+      await new Promise((resolve, reject) => {
+        const request = https.get({
+          hostname: 'localhost',
+          port,
+          servername: 'example.test',
+          headers: {'Host': 'example.test'},
+          rejectUnauthorized: false,
+        }, (response) => {
+          response.resume();
+          try {
+            assert.equal(response.statusCode, 303);
+            assert.equal(response.headers.location, 'https://www.example.test:443/');
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        });
+        request.on('error', reject);
+        request.setTimeout(5000, () => request.destroy(new Error('TLS request timed out')));
+      });
+    } finally {
+      if (child && child.pid && child.exitCode === null && child.signalCode === null) {
+        await new Promise((resolve) => {
+          child.once('close', resolve);
+          child.kill();
+        });
+      }
+      fs.rmSync(cwd, {recursive: true, force: true});
+    }
+  }).timeout(10000);
 
   it('runs web server and responds to HTTPS requests', function(done) {
     const execPromise = util.promisify(exec);
